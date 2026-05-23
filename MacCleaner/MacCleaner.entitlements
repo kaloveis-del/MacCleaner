@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- App Sandbox 활성화 -->
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <!-- 사용자 홈 디렉토리 읽기/쓰기 (캐시, 로그 접근) -->
+    <key>com.apple.security.files.home-relative-path.read-write</key>
+    <array>
+        <string>/Library/Caches/</string>
+        <string>/Library/Logs/</string>
+        <string>/Library/Application Support/</string>
+        <string>/Downloads/</string>
+    </array>
+    <!-- 임시 파일 접근 -->
+    <key>com.apple.security.temporary-exception.files.absolute-path.read-write</key>
+    <array>
+        <string>/tmp/</string>
+        <string>/var/folders/</string>
+    </array>
+</dict>
+</plist>

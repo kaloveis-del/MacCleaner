@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "name": "Test Checklist Updater",
+  "description": "테스트가 실행된 후 TEST-VERIFICATION-GUIDE.md의 체크리스트를 자동으로 업데이트합니다",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": [
+      "**/*Tests.swift"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "테스트 파일이 수정되었습니다. 해당 테스트를 실행하고 결과에 따라 .kiro/specs/mac-cleaner-app/tests/TEST-VERIFICATION-GUIDE.md의 체크리스트를 업데이트하세요. 통과한 항목은 [ ]를 [x]로, 실패한 항목은 [!]로 변경하고 진행 요약 테이블도 업데이트하세요."
+  }
+}
