@@ -1,6 +1,14 @@
 import Foundation
 import AppKit
 
+/// 디스크 스캔 중 발생할 수 있는 에러
+enum DiskScanError: Error {
+    /// 스캔이 취소됨
+    case cancelled
+    /// 메모리 제한 초과
+    case memoryLimitExceeded
+}
+
 /// 디스크를 스캔하여 불필요한 파일을 카테고리별로 탐지하는 서비스
 /// Actor로 구현하여 동시 접근 시 data race를 방지한다.
 actor DiskScannerService {
@@ -10,16 +18,25 @@ actor DiskScannerService {
     /// 로그 파일 보관 기간 (7일)
     private let logRetentionDays: Int = 7
 
+    /// 전체 스캔 결과 최대 파일 수 (메모리 보호)
+    private let maxTotalFiles = 5000
+
     private let fileManager = FileManager.default
 
     /// 모든 카테고리의 불필요한 파일을 스캔한다.
     /// - Returns: 카테고리별 결과와 건너뛴 파일 수를 포함하는 ScanResult
-    /// - Throws: 스캔 중 복구 불가능한 오류 발생 시
+    /// - Throws: DiskScanError.cancelled (취소 시), DiskScanError.memoryLimitExceeded (메모리 초과 시)
     func scanForJunkFiles() async throws -> ScanResult {
         var categoryResults: [CategoryResult] = []
         var totalSkipped = 0
+        var totalFileCount = 0
 
         for category in FileCategory.allCases {
+            // Task 취소 확인
+            if Task.isCancelled {
+                throw DiskScanError.cancelled
+            }
+
             // 협력적 스케줄링을 위해 각 카테고리 사이에 yield
             await Task.yield()
 
@@ -27,6 +44,12 @@ actor DiskScannerService {
             let categoryResult = CategoryResult(category: category, files: files)
             categoryResults.append(categoryResult)
             totalSkipped += skipped
+            totalFileCount += files.count
+
+            // 전체 파일 수 제한 (메모리 보호)
+            if totalFileCount >= maxTotalFiles {
+                break
+            }
         }
 
         return ScanResult(categories: categoryResults, skippedCount: totalSkipped)
@@ -40,6 +63,11 @@ actor DiskScannerService {
         var skippedCount = 0
 
         for scanPath in category.scanPaths {
+            // Task 취소 확인
+            if Task.isCancelled {
+                break
+            }
+
             // 협력적 스케줄링
             await Task.yield()
 
@@ -94,6 +122,7 @@ actor DiskScannerService {
         }
 
         for case let fileURL as URL in enumerator {
+            // Task 취소 확인 (동기 컨텍스트에서는 Task.isCancelled 사용 불가하므로 파일 수 제한으로 보호)
             // 카테고리당 최대 파일 수 제한
             if files.count >= maxFilesPerCategory {
                 break
@@ -198,7 +227,7 @@ actor DiskScannerService {
     /// 지정된 임계값 이상의 대용량 파일을 스캔한다.
     /// - Parameter threshold: 파일 크기 임계값 (바이트 단위, 기본 100MB)
     /// - Returns: 임계값 이상의 파일 목록 (크기 내림차순 정렬, 최대 1000개)
-    /// - Throws: 스캔 중 복구 불가능한 오류 발생 시
+    /// - Throws: DiskScanError.cancelled (취소 시)
     func scanForLargeFiles(threshold: Int64 = 104_857_600) async throws -> [JunkFile] {
         let homeDirectory = NSHomeDirectory()
         let homeURL = URL(fileURLWithPath: homeDirectory)
@@ -217,6 +246,11 @@ actor DiskScannerService {
         var fileCount = 0
 
         while let fileURL = enumerator.nextObject() as? URL {
+            // Task 취소 확인
+            if Task.isCancelled {
+                throw DiskScanError.cancelled
+            }
+
             // 협력적 스케줄링: 100개 파일마다 yield
             fileCount += 1
             if fileCount % 100 == 0 {

@@ -5,19 +5,18 @@
     <!-- App Sandbox 활성화 -->
     <key>com.apple.security.app-sandbox</key>
     <true/>
-    <!-- 사용자 홈 디렉토리 읽기/쓰기 (캐시, 로그 접근) -->
+    <!-- 사용자가 명시적으로 선택한 파일 읽기/쓰기 -->
+    <key>com.apple.security.files.user-selected.read-write</key>
+    <true/>
+    <!-- 다운로드 폴더 읽기/쓰기 -->
+    <key>com.apple.security.files.downloads.read-write</key>
+    <true/>
+    <!-- 사용자 홈 디렉토리 상대 경로 읽기/쓰기 (캐시, 로그, 앱 지원) -->
     <key>com.apple.security.files.home-relative-path.read-write</key>
     <array>
         <string>/Library/Caches/</string>
         <string>/Library/Logs/</string>
         <string>/Library/Application Support/</string>
-        <string>/Downloads/</string>
-    </array>
-    <!-- 임시 파일 접근 -->
-    <key>com.apple.security.temporary-exception.files.absolute-path.read-write</key>
-    <array>
-        <string>/tmp/</string>
-        <string>/var/folders/</string>
     </array>
 </dict>
 </plist>

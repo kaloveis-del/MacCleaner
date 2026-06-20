@@ -23,6 +23,9 @@ class DiskViewModel: ObservableObject {
     private let diskScanner = DiskScannerService()
     private let trashService = TrashService()
 
+    /// 현재 스캔 Task (취소 지원)
+    private var scanTask: Task<Void, Never>?
+
     /// 디스크 스캔을 시작한다.
     func startScan() {
         guard !isScanning else { return }
@@ -33,17 +36,38 @@ class DiskViewModel: ObservableObject {
         selectedFiles = []
         cleanResult = nil
 
-        Task {
+        scanTask = Task {
             do {
                 scanProgress = "불필요한 파일을 검색하고 있습니다..."
                 let result = try await diskScanner.scanForJunkFiles()
-                self.scanResult = result
-                self.scanProgress = "스캔 완료: \(result.fileCount)개 파일 발견"
+
+                // Task가 취소되었으면 결과를 반영하지 않음
+                if Task.isCancelled {
+                    self.scanProgress = "스캔이 취소되었습니다."
+                } else {
+                    self.scanResult = result
+                    self.scanProgress = "스캔 완료: \(result.fileCount)개 파일 발견"
+                }
+            } catch is CancellationError {
+                self.scanProgress = "스캔이 취소되었습니다."
+            } catch let error as DiskScanError {
+                switch error {
+                case .cancelled:
+                    self.scanProgress = "스캔이 취소되었습니다."
+                case .memoryLimitExceeded:
+                    self.scanProgress = "메모리 사용량이 높아 스캔을 중단했습니다. 일부 결과만 표시됩니다."
+                }
             } catch {
                 self.scanProgress = "스캔 실패: \(error.localizedDescription)"
             }
             self.isScanning = false
         }
+    }
+
+    /// 진행 중인 스캔을 취소한다.
+    func cancelScan() {
+        scanTask?.cancel()
+        scanTask = nil
     }
 
     /// 개별 파일의 선택 상태를 토글한다.

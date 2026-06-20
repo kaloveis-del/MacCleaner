@@ -15,55 +15,45 @@ struct RunningProcess: Identifiable, Equatable {
 
 /// 프로세스 모니터링 및 안전 장치를 제공하는 서비스
 /// Actor로 구현하여 동시 접근 시 data race를 방지한다.
+/// sysctl API를 사용하여 외부 프로세스 호출 없이 동작한다 (App Store 호환).
 actor ProcessMonitor {
 
     /// 현재 실행 중인 프로세스 목록을 조회한다.
-    /// `ps` 명령을 사용하여 프로세스 목록을 파싱한다.
+    /// sysctl API를 사용하여 커널에서 직접 프로세스 정보를 가져온다.
     /// - Returns: 실행 중인 프로세스 목록
     func getRunningProcesses() -> [RunningProcess] {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/ps")
-        process.arguments = ["-axo", "pid,comm"]
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0]
+        var size: Int = 0
 
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-
-        do {
-            try process.run()
-            process.waitUntilExit()
-        } catch {
+        // 먼저 필요한 버퍼 크기를 구함
+        guard sysctl(&mib, UInt32(mib.count), nil, &size, nil, 0) == 0 else {
             return []
         }
 
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        guard let output = String(data: data, encoding: .utf8) else {
+        // 버퍼 할당
+        let count = size / MemoryLayout<kinfo_proc>.stride
+        var processes = [kinfo_proc](repeating: kinfo_proc(), count: count)
+
+        guard sysctl(&mib, UInt32(mib.count), &processes, &size, nil, 0) == 0 else {
             return []
         }
 
-        var processes: [RunningProcess] = []
-        let lines = output.components(separatedBy: "\n")
+        let actualCount = size / MemoryLayout<kinfo_proc>.stride
 
-        for line in lines.dropFirst() { // 헤더 건너뛰기
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { continue }
+        return processes.prefix(actualCount).compactMap { proc -> RunningProcess? in
+            let pid = proc.kp_proc.p_pid
+            guard pid > 0 else { return nil }
 
-            // PID와 COMM 파싱
-            let components = trimmed.split(maxSplits: 1, omittingEmptySubsequences: true) { $0.isWhitespace }
-            guard components.count >= 2,
-                  let pid = Int32(components[0]) else {
-                continue
+            var name = proc.kp_proc.p_comm
+            let processName = withUnsafePointer(to: &name) { ptr in
+                ptr.withMemoryRebound(to: CChar.self, capacity: Int(MAXCOMLEN)) { cStr in
+                    String(cString: cStr)
+                }
             }
 
-            let comm = String(components[1])
-            let name = URL(fileURLWithPath: comm).lastPathComponent
-            let path: String? = comm.contains("/") ? comm : nil
-
-            let runningProcess = RunningProcess(pid: pid, name: name, path: path)
-            processes.append(runningProcess)
+            guard !processName.isEmpty else { return nil }
+            return RunningProcess(pid: pid, name: processName, path: nil)
         }
-
-        return processes
     }
 
     /// 지정된 파일이 다른 프로세스에 의해 열려있는지 확인한다.

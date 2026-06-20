@@ -20,6 +20,11 @@ class DashboardViewModel: ObservableObject {
     private let memoryService = MemoryService()
     private var timer: Timer?
 
+    /// 최대 재시도 횟수
+    private let maxRetryCount = 3
+    /// 현재 재시도 횟수
+    private var retryCount = 0
+
     init() {
         loadData()
         startMemoryTimer()
@@ -30,6 +35,7 @@ class DashboardViewModel: ObservableObject {
     }
 
     /// 디스크 + 메모리 데이터를 모두 로드한다.
+    /// 최대 3회까지만 재시도한다.
     func loadData() {
         isLoading = true
         errorMessage = nil
@@ -40,6 +46,21 @@ class DashboardViewModel: ObservableObject {
             loadCategoryUsages()
             isLoading = false
         }
+    }
+
+    /// 에러 발생 후 수동 재시도. 최대 횟수 초과 시 안내 메시지 표시.
+    func retryLoadData() {
+        retryCount += 1
+        if retryCount > maxRetryCount {
+            errorMessage = "여러 차례 시도했지만 데이터를 불러올 수 없습니다. 잠시 후 다시 시도해주세요."
+            return
+        }
+        loadData()
+    }
+
+    /// 재시도 카운터를 초기화한다 (화면 전환 등에서 사용).
+    func resetRetryCount() {
+        retryCount = 0
     }
 
     /// 디스크 사용량을 조회한다.

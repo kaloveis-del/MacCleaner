@@ -55,16 +55,18 @@ class MemoryViewModel: ObservableObject {
             } catch let error as MemoryServiceError {
                 switch error {
                 case .noReclaimableMemory:
-                    errorMessage = "해제 가능한 메모리가 없습니다"
+                    errorMessage = "현재 해제 가능한 비활성 메모리가 없습니다. 시스템이 이미 최적 상태입니다."
                 case .insufficientPermissions:
-                    errorMessage = "권한이 부족합니다"
+                    errorMessage = "메모리 정리 권한이 부족합니다. 시스템 환경설정에서 앱 권한을 확인해주세요."
                 case .timeout:
-                    errorMessage = "시간 초과"
+                    errorMessage = "메모리 정리 시간이 초과되었습니다. 시스템 부하가 높을 수 있으니 잠시 후 다시 시도해주세요."
+                case .appMemoryLimitExceeded:
+                    errorMessage = "앱 자체 메모리 사용량이 높아 정리를 중단했습니다. 다른 탭을 닫고 다시 시도해주세요."
                 case .systemError(let message):
-                    errorMessage = "시스템 오류: \(message)"
+                    errorMessage = "시스템 오류가 발생했습니다: \(message). 문제가 지속되면 앱을 재시작해주세요."
                 }
             } catch {
-                errorMessage = "알 수 없는 오류: \(error.localizedDescription)"
+                errorMessage = "예기치 않은 오류가 발생했습니다. 앱을 재시작한 후 다시 시도해주세요."
             }
             isCleaning = false
         }
